@@ -97,7 +97,8 @@ static esp::Voice voices[POOL];
 static volatile uint8_t vstate[POOL];
 static volatile uint32_t vorder[POOL];
 static int vfade[POOL];
-static float vbase[POOL];       // pitch (Hz) at the strike, for the notes that follow the CV (Libre mode)
+static float vmidi0[POOL];      // CV pitch (semitones, not quantised) at the strike
+static float voff[POOL];        // quantised pitch minus CV pitch at the strike, in semitones
 static float vcents[POOL];      // retune applied so far, in ln(ratio)
 static bool vtrack[POOL];
 static uint32_t g_order = 0;
@@ -408,9 +409,9 @@ static void play_note(bool in1, bool in2) {
   g_rand ^= micros();
   int b = in2 ? prepare_note(freq, pair ? vel : fminf(2.0f, vel + 0.6f), true, axis ? displaced(p1) : p1) : -1;
   // the ringing note follows the change of the CV since the strike, whatever the scale: the strike snaps, the bend does not
-  float rawFreq = 440.0f * powf(2.0f, (midi - 69.0f) / 12.0f);
-  if (a >= 0) { vbase[a] = rawFreq; vcents[a] = 0.0f; vtrack[a] = true; }
-  if (b >= 0) { vbase[b] = rawFreq; vcents[b] = 0.0f; vtrack[b] = true; }
+  float qOff = 12.0f * log2f(freq / (440.0f * powf(2.0f, (midi - 69.0f) / 12.0f)));
+  if (a >= 0) { vmidi0[a] = midi; voff[a] = qOff; vcents[a] = 0.0f; vtrack[a] = true; }
+  if (b >= 0) { vmidi0[b] = midi; voff[b] = qOff; vcents[b] = 0.0f; vtrack[b] = true; }
   if (a >= 0 && b >= 0) voices[b].wait += (int)(FS * strumMs(g_instr) / 1000.0f);
   if (a >= 0 && b >= 0) { voices[a].amp *= 0.7f; voices[b].amp *= 0.7f; }  // two notes at once: -3 dB each so the sum does not saturate
   release_notes(a, b);
@@ -429,10 +430,12 @@ static void update_pitch() {
   for (int i = 0; i < POOL; i++) if (vstate[i] == V_PLAY && vtrack[i]) { any = true; break; }
   if (!any) return;
   float midi = NOTE_BOTTOM + readA2Counts() * CV_OCTAVES * 12.0f / 4095.0f;
-  float now_f = 440.0f * powf(2.0f, (midi - 69.0f) / 12.0f);
   for (int i = 0; i < POOL; i++) {
     if (vstate[i] != V_PLAY || !vtrack[i]) continue;
-    float lr = logf(esp::clampf(now_f / vbase[i], 0.5f, 2.0f));
+    // semitones moved by the CV since the strike; the gap between the quantised note and the CV
+    // fades out over the first semitone, so that the note ends exactly where the CV is
+    float d = esp::clampf(midi - vmidi0[i], -12.0f, 12.0f);
+    float lr = (d - voff[i] * fminf(1.0f, fabsf(d))) * 0.05776227f;   // ln(2) / 12
     if (fabsf(lr - vcents[i]) < 0.0009f) continue;   // about 1.5 cents: ignore the jitter of the knob
     vcents[i] = lr;
     voices[i].retune(expf(lr));
