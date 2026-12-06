@@ -96,7 +96,7 @@ In all six families a note keeps following the CV after the hit. A slew, a glide
 
 The hit snaps to the scale, as always. While the note rings, its pitch follows the CV and is pulled toward the notes of the scale: it stays almost flat near each note, moves faster between two notes and never jumps. With a free scale (Libre) the note follows the CV exactly. With any CV source, such as a sequencer, an LFO or random voltages, the result is a glide between notes of the scale without an external quantizer.
 
-While a scale or a tonic is being chosen with the button held, the note stays where P3 was when the choice began.
+While a scale or a tonic is being chosen with the button held, and afterwards until P3 is back at its starting position, the note stays where P3 was when the choice began.
 
 ## Scales
 
@@ -121,6 +121,8 @@ With the button held, turn P3: the position of the knob chooses among 11 options
 | 11 | lime green | Free: notes follow the CV without snapping, with any intermediate pitch. Useful for sliding the pitch or for your own tunings |
 
 The selection starts when P3 moves a little with the button held. A press that does not move P3 is still a family change. With a CV cable connected, its voltage adds to P3 and also moves the selection: to choose, keep the CV still or unplug it.
+
+While you choose, the note stays where P3 was when the choice began. When you release the button the note stays there too, and P3 does not move it until you bring the knob back to that position (or cross it). From then on P3 sets the note again. This pickup avoids a jump of pitch after choosing.
 
 ### Choosing the tonic
 

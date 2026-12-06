@@ -530,7 +530,8 @@ static void save_settings_if_idle() {
 // Button:
 //  - release before 2 s: next sound (applied 300 ms after the release, to leave room for a double click)
 //  - release after 2 s or more: previous sound (immediately)
-//  - held, then POT3 turned: scale selection, 11 zones along POT3 (the release does nothing else)
+//  - held, then POT3 turned: scale selection, 11 zones along POT3 (the release does nothing else;
+//    the note stays where POT3 was until the knob returns to that position: pickup)
 //  - double click, the second press held, then POT3 turned: tonic, 12 zones (for the whole module)
 // POT3 is read as a position: the zone under the knob is the choice. A press that
 // lasts less than ARM_MS never starts a selection (a moving CV cannot eat a click).
