@@ -412,6 +412,23 @@ static int g_zone = -1;                  // zone applied during this press
 static bool g_pendingNext = false;       // a short click waiting for a possible second press
 static uint32_t g_pendingAt = 0;
 
+// POT3 + CV counts that set the note. While a scale or tonic is chosen, and after it until POT3 comes
+// back to where it was (pickup), the note keeps the value POT3 had when the choice began.
+static const float PICKUP_TOL = 40.0f;   // counts (of 4095) around the frozen value that pick it up again
+static bool g_pickup = false;
+static float g_pickCounts = 0.0f;
+static int g_pickSide = 0;
+static float note_counts() {
+  if (g_btnDown && g_btnMode != BM_NONE && g_baseSet) return g_baseCounts;
+  float cur = readA2Counts();
+  if (g_pickup) {
+    int side = cur > g_pickCounts ? 1 : -1;
+    if (fabsf(cur - g_pickCounts) < PICKUP_TOL || side != g_pickSide) g_pickup = false;  // reached or crossed
+    else return g_pickCounts;
+  }
+  return cur;
+}
+
 static void play_note(bool in1, bool in2) {
   uint32_t trigUs = micros();
   delayMicroseconds(800);  // let a CV that changes with the trigger settle
@@ -423,7 +440,7 @@ static void play_note(bool in1, bool in2) {
   bool axis = esp::hasAxis(esp::SOUNDS[g_instr].a);
   float vel = axis ? 1.0f : strength(p1);
   // while a scale or tonic is being chosen with POT3, the note stays where POT3 was when the selection began
-  float noteCounts = (g_btnDown && g_btnMode != BM_NONE && g_baseSet) ? g_baseCounts : readA2Counts();
+  float noteCounts = note_counts();
   float midi = NOTE_BOTTOM + noteCounts * CV_OCTAVES * 12.0f / 4095.0f;
   float freq;
   uint8_t sel = g_scaleSel[esp::SOUNDS[g_instr].a];
@@ -456,7 +473,7 @@ static void update_pitch() {
   bool any = false;
   for (int i = 0; i < POOL; i++) if (vstate[i] == V_PLAY && vtrack[i]) { any = true; break; }
   if (!any) return;
-  float midi = NOTE_BOTTOM + readA2Counts() * CV_OCTAVES * 12.0f / 4095.0f;
+  float midi = NOTE_BOTTOM + note_counts() * CV_OCTAVES * 12.0f / 4095.0f;
   for (int i = 0; i < POOL; i++) {
     if (vstate[i] != V_PLAY || !vtrack[i]) continue;
     // pitch = the attracted CV; the gap between the strike (quantised) and the attracted CV at the
@@ -549,6 +566,11 @@ static void handle_button() {
     } else {                                     // release
       g_btnDown = false;
       bool used = g_btnMode != BM_NONE;
+      if (used && g_baseSet) {                   // pickup: the note stays until POT3 comes back to its value
+        float cur = readA2Counts();
+        g_pickCounts = g_baseCounts; g_pickSide = cur > g_baseCounts ? 1 : -1;
+        g_pickup = fabsf(cur - g_baseCounts) >= PICKUP_TOL;
+      }
       g_btnMode = BM_NONE;
       if (!used) {
         if (now - g_btnDownMs < HOLD_PREV_MS) { g_pendingNext = true; g_pendingAt = now + DOUBLE_MS; }
