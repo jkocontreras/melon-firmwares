@@ -667,6 +667,13 @@ static void bench() {
     uint32_t t2 = micros();
     Serial.printf("%2d%c  %6lu  %6lu\n", s / 2 + 1, acc ? '+' : ' ', (unsigned long)(t1 - t0),
                   (unsigned long)((t2 - t1) * (F_CPU / 1000000UL) * MAX_PLAYING / 2000UL));
+    // the same note while it follows the CV (strings: variable-length loop; modes: coefficients as they are)
+    voices[slot].noteOn(FS, s / 2, 65.41f, 1.0f, acc, 1234u + s, 1.0f, ESP_GAINS);
+    voices[slot].retune(1.01f);
+    uint32_t t3 = micros();
+    for (int i = 0; i < 2000; i++) sink += voices[slot].process();
+    uint32_t t4 = micros();
+    Serial.printf("      following the CV: %6lu\n", (unsigned long)((t4 - t3) * (F_CPU / 1000000UL) * MAX_PLAYING / 2000UL));
   }
   vstate[slot] = V_FREE;
 }
