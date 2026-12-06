@@ -97,6 +97,9 @@ static esp::Voice voices[POOL];
 static volatile uint8_t vstate[POOL];
 static volatile uint32_t vorder[POOL];
 static int vfade[POOL];
+static float vbase[POOL];       // pitch (Hz) at the strike, for the notes that follow the CV (Libre mode)
+static float vcents[POOL];      // retune applied so far, in ln(ratio)
+static bool vtrack[POOL];
 static uint32_t g_order = 0;
 
 static uint sliceAudio, sliceIRQ;
@@ -404,9 +407,34 @@ static void play_note(bool in1, bool in2) {
   bool pair = esp::SOUNDS[g_instr].b != esp::NO_ENGINE;
   g_rand ^= micros();
   int b = in2 ? prepare_note(freq, pair ? vel : fminf(2.0f, vel + 0.6f), true, axis ? displaced(p1) : p1) : -1;
+  if (a >= 0) { vbase[a] = freq; vcents[a] = 0.0f; vtrack[a] = (sel == SEL_FREE); }
+  if (b >= 0) { vbase[b] = freq; vcents[b] = 0.0f; vtrack[b] = (sel == SEL_FREE); }
   if (a >= 0 && b >= 0) voices[b].wait += (int)(FS * strumMs(g_instr) / 1000.0f);
   if (a >= 0 && b >= 0) { voices[a].amp *= 0.7f; voices[b].amp *= 0.7f; }  // two notes at once: -3 dB each so the sum does not saturate
   release_notes(a, b);
+}
+
+// Libre mode: the notes that are ringing follow the CV (a slew or glide on the CV
+// bends them). Only the modal families; the strings keep the pitch of the strike.
+static void update_pitch() {
+  static uint32_t last = 0;
+  uint32_t now = millis();
+  if (now - last < 2) return;
+  last = now;
+  if (g_btnDown && g_btnMode != BM_NONE) return;     // choosing a scale or tonic: the note stays
+  if (g_scaleSel[esp::SOUNDS[g_instr].a] != SEL_FREE) return;
+  bool any = false;
+  for (int i = 0; i < POOL; i++) if (vstate[i] == V_PLAY && vtrack[i]) { any = true; break; }
+  if (!any) return;
+  float midi = NOTE_BOTTOM + readA2Counts() * CV_OCTAVES * 12.0f / 4095.0f;
+  float now_f = 440.0f * powf(2.0f, (midi - 69.0f) / 12.0f);
+  for (int i = 0; i < POOL; i++) {
+    if (vstate[i] != V_PLAY || !vtrack[i]) continue;
+    float lr = logf(esp::clampf(now_f / vbase[i], 0.5f, 2.0f));
+    if (fabsf(lr - vcents[i]) < 0.0009f) continue;   // about 1.5 cents: ignore the jitter of the knob
+    vcents[i] = lr;
+    voices[i].retune(expf(lr));
+  }
 }
 
 static void update_decay() {
@@ -638,6 +666,7 @@ void loop() {
     g_flashMs = millis();
   }
   update_decay();
+  update_pitch();
   handle_button();
   update_led();
   save_settings_if_idle();
