@@ -31,8 +31,8 @@ Rings by Mutable Instruments (`rings/dsp/resonator.cc`), including its stiffness
 ## String Mouth (s0ca) and the HAGIWO MOD2
 
 The audio output stage of `sureste.ino` (PWM output on the XIAO RP2350) comes from the String Mouth
-firmware by s0ca, written for the MOD2 by HAGIWO. The String Mouth repository does not state a
-license. Before publishing this repository, ask s0ca for permission or rewrite that stage.
+firmware by s0ca, written for the MOD2 by HAGIWO. String Mouth is released under CC0 1.0 (public
+domain), see `string_mouth/README.md`.
 
 ## Karplus-Strong strings
 
