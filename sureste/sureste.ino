@@ -407,22 +407,24 @@ static void play_note(bool in1, bool in2) {
   bool pair = esp::SOUNDS[g_instr].b != esp::NO_ENGINE;
   g_rand ^= micros();
   int b = in2 ? prepare_note(freq, pair ? vel : fminf(2.0f, vel + 0.6f), true, axis ? displaced(p1) : p1) : -1;
-  if (a >= 0) { vbase[a] = freq; vcents[a] = 0.0f; vtrack[a] = (sel == SEL_FREE); }
-  if (b >= 0) { vbase[b] = freq; vcents[b] = 0.0f; vtrack[b] = (sel == SEL_FREE); }
+  // the ringing note follows the change of the CV since the strike, whatever the scale: the strike snaps, the bend does not
+  float rawFreq = 440.0f * powf(2.0f, (midi - 69.0f) / 12.0f);
+  if (a >= 0) { vbase[a] = rawFreq; vcents[a] = 0.0f; vtrack[a] = true; }
+  if (b >= 0) { vbase[b] = rawFreq; vcents[b] = 0.0f; vtrack[b] = true; }
   if (a >= 0 && b >= 0) voices[b].wait += (int)(FS * strumMs(g_instr) / 1000.0f);
   if (a >= 0 && b >= 0) { voices[a].amp *= 0.7f; voices[b].amp *= 0.7f; }  // two notes at once: -3 dB each so the sum does not saturate
   release_notes(a, b);
 }
 
-// Libre mode: the notes that are ringing follow the CV (a slew or glide on the CV
-// bends them). Only the modal families; the strings keep the pitch of the strike.
+// The notes that are ringing follow the change of the CV since their strike, in any scale
+// (a slew or glide on the CV bends them; the next strike snaps again). Only the modal
+// families; the strings keep the pitch of the strike.
 static void update_pitch() {
   static uint32_t last = 0;
   uint32_t now = millis();
   if (now - last < 2) return;
   last = now;
   if (g_btnDown && g_btnMode != BM_NONE) return;     // choosing a scale or tonic: the note stays
-  if (g_scaleSel[esp::SOUNDS[g_instr].a] != SEL_FREE) return;
   bool any = false;
   for (int i = 0; i < POOL; i++) if (vstate[i] == V_PLAY && vtrack[i]) { any = true; break; }
   if (!any) return;
@@ -670,5 +672,8 @@ void loop() {
   handle_button();
   update_led();
   save_settings_if_idle();
-  if (Serial.available()) { int ch = Serial.read(); if (ch == 'b') bench(); else if (ch == 'B') benchSweep(); }
+  if (Serial.available()) { int ch = Serial.read(); if (ch == 'b') bench(); else if (ch == 'B') benchSweep(); else if (ch == 's') {
+      Serial.printf("tonic %d, current sound %d\n", g_tonic, g_instr + 1);
+      for (int k = 0; k < esp::NUM_SOUNDS; k++) Serial.printf("sound %d: scale option %d%s\n", k + 1, g_scaleSel[esp::SOUNDS[k].a], g_scaleSel[esp::SOUNDS[k].a] == SEL_FREE ? " (free)" : "");
+    } }
 }
